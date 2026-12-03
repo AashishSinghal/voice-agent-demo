@@ -22,7 +22,7 @@ import {
   type TurnTakingCommand,
   type TurnTakingEvent,
 } from './turnTaking.ts';
-import { createVad } from './vad.ts';
+import { createEnergyCore } from './vad/energy.ts';
 import { executeCommand, type CommandPorts } from './executeCommand.ts';
 
 /** The detector's analysis window (the analyser's `fftSize`) and frame cadence. */
@@ -82,7 +82,7 @@ export function simulateCall(
   const samples = roomTone(lead + voice.length + trail, 1);
   for (let i = 0; i < voice.length; i++) samples[lead + i] += voice[i];
 
-  const vad = createVad();
+  const vad = createEnergyCore();
   const result: SimulationResult = { sent: null, discarded: 0, traces: [] };
   // A real clock value, not zero: the module treats 0 as "not set".
   const t0 = 1_000_000;

@@ -53,8 +53,8 @@ playing) under 800 ms at P50 and under 1.5 s at P95.
 - [ ] Free-tier credits are limited; expect a short trial only.
 
 ### 3. Better VAD
-- [ ] Neural VAD (Silero is the usual choice) in the browser, replacing the
-      energy gate in `lib/vad.ts`. Run it on the simulator clips first; switch
+- [~] Neural VAD (Silero) in the browser, selectable with `VITE_VAD=silero`
+      next to the energy gate in `lib/vad/`; not yet the default. Run it on the simulator clips first; switch
       the page over only if false positives and negatives improve.
 - [ ] Cost: model about 2 MB plus a dependency. (Silero details are from
       memory, not checked against current docs.)

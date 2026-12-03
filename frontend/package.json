@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-vad-assets.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-vad-assets.mjs",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "node --test \"src/lib/*.test.ts\"",
@@ -14,6 +16,7 @@
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.4",
     "@radix-ui/react-switch": "^1.2.6",
+    "@ricky0123/vad-web": "^0.0.31",
     "@tailwindcss/vite": "^4.1.18",
     "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",

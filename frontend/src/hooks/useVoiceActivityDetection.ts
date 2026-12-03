@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { diag } from '../lib/diagnostics';
-import { createVad, type VadCalibration } from '../lib/vad';
+import { startVad, vadEngine, type VadCalibration, type VadCore } from '../lib/vad';
 
 interface UseVADOptions {
   /** Silence long enough to treat the caller's turn as finished. */
@@ -11,20 +11,20 @@ interface UseVADOptions {
   silenceDuration?: number;
   /** ms of sustained sound before onSpeechStart. */
   speechDuration?: number;
-  /** Multiply the measured noise floor by this to get the speech threshold. */
+  /** Energy engine: multiply the measured noise floor by this for the speech threshold. */
   speechFactor?: number;
-  /** Multiply the measured noise floor by this to get the silence threshold. */
+  /** Energy engine: multiply the measured noise floor by this for the silence threshold. */
   silenceFactor?: number;
 }
 
 /**
- * Microphone activity detection: reads the level off a Web Audio analyser each
- * frame and hands it to the pure detector in `lib/vad.ts`, which holds the
- * thresholds and the start/end decisions.
+ * Microphone activity detection. This hook is the stable face of `lib/vad/`:
+ * which detector actually runs (the RMS noise gate or the Silero neural model)
+ * is chosen by `VITE_VAD`, and nothing here or in the callers depends on it.
  *
- * Level is time-domain RMS, not a mean over frequency bins: the bin average
- * is dominated by near-silent high bins and reads roughly the same whether you
- * are talking or not.
+ * `levelRef` carries the active detector's score each frame (RMS volume or
+ * speech probability) and `calibrationRef` says what that score is measured
+ * against, so the meter and the idle watchdog read the same pair either way.
  */
 
 export type { VadCalibration };
@@ -35,15 +35,13 @@ export const useVoiceActivityDetection = (
   options: UseVADOptions
 ) => {
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const frameRef = useRef<number | null>(null);
-  const vadRef = useRef(createVad());
   const levelRef = useRef(0);
   const peakRef = useRef(0);
-  /** Last moment the level was above the speech threshold. Combined with the
+  /** Last moment the score was above the speech threshold. Combined with the
    *  onset this gives how long the caller was actually audible, which is what
    *  separates a real utterance from a clip of room tone. */
   const lastVoiceAtRef = useRef(0);
-  const calibrationRef = useRef<VadCalibration>(vadRef.current.calibration);
+  const calibrationRef = useRef<VadCalibration>(vadEngine.initialCalibration);
 
   const {
     onSpeechEnd,
@@ -63,36 +61,23 @@ export const useVoiceActivityDetection = (
     tuningRef.current = { silenceDuration, speechDuration, speechFactor, silenceFactor };
   }, [onSpeechEnd, onSpeechStart, silenceDuration, speechDuration, speechFactor, silenceFactor]);
 
-  const check = useCallback(function check() {
-    const analyser = analyserRef.current;
-    if (!analyser) return;
+  /** One frame's score from whichever detector is running. */
+  const handleScore = useCallback((score: number, core: VadCore) => {
+    levelRef.current = score;
+    if (score > peakRef.current) peakRef.current = score;
 
-    const data = new Uint8Array(analyser.fftSize);
-    analyser.getByteTimeDomainData(data);
-
-    // 128 is the zero line for 8-bit time-domain samples.
-    let sumSquares = 0;
-    for (let i = 0; i < data.length; i++) {
-      const sample = (data[i] - 128) / 128;
-      sumSquares += sample * sample;
-    }
-    const rms = Math.sqrt(sumSquares / data.length);
-
-    levelRef.current = rms;
-    if (rms > peakRef.current) peakRef.current = rms;
-
-    const vad = vadRef.current;
-    const events = vad.push(rms, Date.now(), tuningRef.current);
-    calibrationRef.current = vad.calibration;
-    lastVoiceAtRef.current = vad.lastVoiceAt;
-    diag.logLevel(rms, vad.calibration);
+    const events = core.push(score, Date.now(), tuningRef.current);
+    calibrationRef.current = core.calibration;
+    lastVoiceAtRef.current = core.lastVoiceAt;
+    diag.logLevel(score, core.calibration);
 
     for (const event of events) {
       if (event === 'start') {
         diag.log('vad', 'speech start', {
-          rms: Number(rms.toFixed(4)),
-          threshold: Number(vad.calibration.speechThreshold.toFixed(4)),
-          floor: Number(vad.calibration.noiseFloor.toFixed(4)),
+          engine: core.calibration.kind,
+          score: Number(score.toFixed(4)),
+          threshold: Number(core.calibration.speechThreshold.toFixed(4)),
+          floor: Number(core.calibration.noiseFloor.toFixed(4)),
         });
         startRef.current?.();
       } else {
@@ -100,13 +85,13 @@ export const useVoiceActivityDetection = (
         endRef.current?.();
       }
     }
-
-    frameRef.current = requestAnimationFrame(check);
   }, []);
 
   useEffect(() => {
     if (!audioStream || !enabled) return;
 
+    // The analyser feeds the orb's visualiser whatever the detector is, so it
+    // is created here and handed to the detector rather than the other way round.
     const audioContext = new AudioContext();
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = 1024;
@@ -115,20 +100,45 @@ export const useVoiceActivityDetection = (
 
     analyserRef.current = analyser;
     peakRef.current = 0;
-    vadRef.current.reset();
+    calibrationRef.current = vadEngine.initialCalibration;
 
-    diag.log('vad', 'started', { fftSize: analyser.fftSize });
-    check();
+    let cancelled = false;
+    const session = startVad({ stream: audioStream, audioContext, analyser }, (score, core) => {
+      if (!cancelled) handleScore(score, core);
+    })
+      .then((started) => {
+        if (cancelled) {
+          return Promise.resolve(started.stop()).then(() => null);
+        }
+        diag.log('vad', 'started', { engine: started.kind, configured: vadEngine.kind });
+        if (started.fallbackReason) {
+          diag.log('vad', 'engine unavailable, using the energy gate', {
+            configured: vadEngine.kind,
+            reason: started.fallbackReason,
+          });
+        }
+        return started;
+      })
+      .catch((error: unknown) => {
+        diag.log('vad', 'failed to start', {
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        return null;
+      });
 
     return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
+      cancelled = true;
       analyserRef.current = null;
       levelRef.current = 0;
-      if (audioContext.state !== 'closed') audioContext.close();
-      diag.log('vad', 'stopped');
+      // Stop the detector before closing the context it may be reading from.
+      void session
+        .then((started) => started?.stop())
+        .finally(() => {
+          if (audioContext.state !== 'closed') void audioContext.close();
+          diag.log('vad', 'stopped');
+        });
     };
-  }, [audioStream, enabled, check]);
+  }, [audioStream, enabled, handleScore]);
 
   return {
     levelRef,

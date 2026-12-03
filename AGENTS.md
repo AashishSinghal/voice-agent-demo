@@ -56,6 +56,8 @@ backend/Dockerfile             two-stage image; Piper only with INSTALL_PIPER=tr
 frontend/src/
   components/VoiceAgent/       VoiceAgent.tsx (call loop + timing constants), Orb,
                                Transcript, DebugPanel, Attribution
+  lib/vad/                     speech detector, swappable by VITE_VAD: energy.ts (RMS gate),
+                               silero.ts (neural), edges.ts (shared timing), index.ts (select + fallback)
   hooks/                       useMicStream, useVoiceActivityDetection,
                                useAudioRecorder, useAudioPlayback, useSocketConnection
   stores/useBotStateStore.ts   zustand: call state, timeline, benchmarks
@@ -124,7 +126,9 @@ Names only; see `backend/.env.example` for defaults and comments. Never commit
   `STT_LANGUAGE`, `GROQ_STT_MODEL`, `TRUST_PROXY`, `MAX_SOCKETS_PER_IP`,
   `MAX_CONNECTS_PER_MIN_PER_IP`, `MAX_TURNS_PER_MIN_PER_IP`, `MAX_TURNS_PER_DAY`,
   `MAX_AUDIO_BYTES`, `ACCESS_TOKEN`.
-- Frontend: `VITE_SERVER_URL` (backend URL; defaults to `http://localhost:3000`).
+- Frontend: `VITE_SERVER_URL` (backend URL; defaults to `http://localhost:3000`),
+  `VITE_VAD` (`energy` default, or `silero`; falls back to energy if the model
+  cannot load), `VITE_VAD_ASSET_BASE` (where the Silero assets are served).
 - `.env.example` sets `TTS_PROVIDER=say` for local Mac dev; code and deployment
   default to `groq`.
 

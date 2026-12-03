@@ -43,6 +43,16 @@ Open **debug** (top right):
 
 `__diag.toText()` and `__botStore` are exposed on `window` in dev.
 
+## Speech detector
+
+`VITE_VAD=energy` (default) is an adaptive RMS noise gate: no model, no download.
+`VITE_VAD=silero` runs the Silero neural VAD in the browser through
+`@ricky0123/vad-web`, which fetches a ~2 MB model and ~12 MB of wasm when a call
+starts and falls back to the energy gate if they cannot load. It is a build-time
+flag (`.env.example`); the call loop, meter and watchdog are identical either
+way. `npm run dev` and `npm run build` copy the Silero assets into
+`public/vad/` (git-ignored).
+
 ## Layout
 
 ```
@@ -51,7 +61,8 @@ src/
   components/VoiceAgent/Transcript.tsx  conversation, interruptions marked
   components/VoiceAgent/DebugPanel.tsx  state, mic meter, latency, event log
   hooks/useMicStream.ts                 one mic stream per call
-  hooks/useVoiceActivityDetection.ts    adaptive noise gate, speech edges
+  hooks/useVoiceActivityDetection.ts    stable VAD interface for the call loop
+  lib/vad/                              detectors: energy gate or Silero, chosen by VITE_VAD
   hooks/useAudioPlayback.ts             queue with pause/resume/stop
   hooks/useAudioRecorder.ts             continuous capture
   hooks/useSocketConnection.ts          streaming protocol

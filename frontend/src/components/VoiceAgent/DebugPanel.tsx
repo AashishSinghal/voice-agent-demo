@@ -50,9 +50,9 @@ const LevelMeter = ({
   const readoutRef = useRef<HTMLDivElement>(null);
   const thresholdRef = useRef<HTMLDivElement>(null);
 
-  // Full scale at 0.35 RMS — loud speech. Driven by rAF, not React state,
-  // because this updates 60 times a second.
-  const SCALE = 0.35;
+  // Full scale comes from the detector (loud speech in RMS, or 1 for a
+  // probability). Driven by rAF, not React state, because this updates 60
+  // times a second.
 
   useEffect(() => {
     let frame: number;
@@ -64,7 +64,8 @@ const LevelMeter = ({
         return;
       }
 
-      const pct = Math.min(100, (level / SCALE) * 100);
+      const scale = cal.scale;
+      const pct = Math.min(100, (level / scale) * 100);
 
       if (barRef.current) {
         barRef.current.style.width = `${pct}%`;
@@ -77,10 +78,10 @@ const LevelMeter = ({
       }
       // Markers move as the room is re-measured.
       if (speechMarkRef.current) {
-        speechMarkRef.current.style.left = `${Math.min(100, (cal.speechThreshold / SCALE) * 100)}%`;
+        speechMarkRef.current.style.left = `${Math.min(100, (cal.speechThreshold / scale) * 100)}%`;
       }
       if (silenceMarkRef.current) {
-        silenceMarkRef.current.style.left = `${Math.min(100, (cal.silenceThreshold / SCALE) * 100)}%`;
+        silenceMarkRef.current.style.left = `${Math.min(100, (cal.silenceThreshold / scale) * 100)}%`;
       }
       if (readoutRef.current) {
         readoutRef.current.textContent =
@@ -88,7 +89,7 @@ const LevelMeter = ({
       }
       if (thresholdRef.current) {
         thresholdRef.current.textContent =
-          `floor ${cal.noiseFloor.toFixed(4)} · speech \u2265 ${cal.speechThreshold.toFixed(4)}`;
+          `${cal.kind} · floor ${cal.noiseFloor.toFixed(4)} · speech \u2265 ${cal.speechThreshold.toFixed(4)}`;
       }
       frame = requestAnimationFrame(tick);
     };
