@@ -59,8 +59,8 @@ const VoiceAgent = () => {
    * unrecorded, so the diagnostics bundles that need the audio had none.
    */
   const [recordCall, setRecordCall] = useState(true);
-  /** Transcript under the orb. Off gives the orb the whole centre; lasts for this page load. */
-  const [showTranscript, setShowTranscript] = useState(true);
+  /** Transcript under the orb. Hidden by default, giving the orb the whole centre; lasts for this page load. */
+  const [showTranscript, setShowTranscript] = useState(false);
   /** Which LLM path the server is on ('brain', 'groq', 'ollama'), announced on connect. */
   const [llmProvider, setLlmProvider] = useState<string | null>(null);
   const conversationRecorder = useConversationRecorder();
