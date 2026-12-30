@@ -32,6 +32,28 @@ export interface TurnMetrics {
   firstAudioMs: number | null;
   totalMs: number;
   chunks: number;
+  hops: TurnHops;
+}
+
+/**
+ * How long each hop of one turn took on the server, in ms. Null where the hop
+ * did not happen. Each is its own duration, except the two marked "since".
+ */
+export interface TurnHops {
+  /** Writing the upload and trimming it. */
+  prepare: number | null;
+  /** The transcription request. */
+  stt: number | null;
+  /** LLM request to first token. */
+  llmFirstToken: number | null;
+  /** First token to the first speakable sentence. */
+  firstSentence: number | null;
+  /** Synthesis of that first sentence. */
+  ttsFirst: number | null;
+  /** Since the clip arrived, up to the first audio leaving. */
+  serverFirstAudio: number | null;
+  /** Every synthesis request of the turn, in order. */
+  tts: { ms: number; chars: number }[];
 }
 
 /** USD for one turn and for the call so far, with the inputs behind them. */

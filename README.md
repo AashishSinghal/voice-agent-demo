@@ -201,6 +201,47 @@ first — not the model.
 
 ---
 
+## Benchmarking
+
+Measure before and after any change to the request path or the infrastructure.
+The script replays real recordings against a running backend, over the same
+socket protocol as the browser.
+
+```bash
+cd backend
+npm run bench -- --url https://<backend> --label baseline
+# make the change, deploy, then
+npm run bench -- --url https://<backend> --label after
+npm run bench:compare -- bench/baseline.json bench/after.json
+```
+
+| Hop | What it times |
+|---|---|
+| `healthRoundTrip`, `connect` | Reaching the server at all |
+| `prepare`, `stt` | Writing and trimming the upload; the transcription request |
+| `llmFirstToken`, `firstSentence` | LLM request to first token, then to a speakable sentence |
+| `ttsFirst`, `ttsPerSentence` | Speech synthesis |
+| `serverFirstAudio` | Clip arriving at the server to first audio leaving it |
+| `network` | `firstAudio` minus `serverFirstAudio`: upload plus download |
+| `firstAudio` | Clip sent to first audio received |
+| `decision` | Speaking over the agent to resume or stop |
+| `replyDone` | The whole reply generated and synthesised |
+
+The browser's hops (endpoint wait, recording, decode and playback start) are not
+visible to a script. They are logged per turn as `timeline complete` in the debug
+panel's diagnostics bundle.
+
+Reading a result:
+
+- A verdict compares medians and calls anything within 50 ms or 10% `same`. Run
+  the same build twice first: if that reports a difference, use more turns.
+- Compare runs made from the same machine and network.
+- Each turn costs about five Groq requests. The defaults (5 turns, 3 scenarios)
+  spend a good part of a free tier's per-minute limits, and `MAX_TURNS_PER_DAY`
+  counts them. A rate-limit retry shows up as a slow hop, so check the server log
+  if one number jumps.
+- Commit the result files you want to keep as baselines.
+
 ## Configuration
 
 Every provider is pluggable, so the same code runs locally and deployed.

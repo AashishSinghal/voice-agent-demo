@@ -129,6 +129,11 @@ const VoiceAgent = () => {
   } = useSocketConnection(SERVER_URL, {
     onAudioChunk: (chunk) => {
       chunkRef.current = chunk;
+      // Splits the reply's arrival from decoding and starting it.
+      const store = useBotStateStore.getState();
+      if (store.timelineKind === 'turn' && !store.timeline.some((m) => m.label === 'first audio received')) {
+        markTimeline('first audio received');
+      }
       dispatch({
         type: 'audioChunk',
         turnId: chunk.turnId,

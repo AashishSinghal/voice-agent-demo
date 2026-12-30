@@ -72,6 +72,8 @@ app.use(express.json());
 app.get('/health', (_, res) => {
   res.json({
     status: 'ok',
+    // Which build answered, so a benchmark run can be tied to it. Set by Render.
+    commit: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null,
     timestamp: new Date().toISOString(),
     llmProvider: llm.activeProvider(),
     ttsProvider: tts.activeTtsProvider(),

@@ -1,3 +1,4 @@
+import { summarise, verdict } from './eval/benchStats.js';
 import { readFileSync } from 'node:fs';
 import { Conversation } from './services/conversation.js';
 import { Call } from './services/call.js';
@@ -652,6 +653,17 @@ console.log('\n--- a whole call, with scripted collaborators ---');
     call.watchdogTick();
     check('a stuck state returns to listening', call.session.state, 'listening');
   }
+}
+
+// Benchmark summaries: a change inside the noise must not read as a result.
+{
+  const stats = summarise([{ stt: 300 }, { stt: 500 }, { stt: 400 }, { stt: null }]);
+  check('benchmark stats skip hops that did not happen', stats.stt, { n: 3, p50: 400, p95: 500 });
+  const at = (p50: number, n = 10) => ({ n, p50, p95: p50 });
+  check('a small change is noise', verdict(at(1000), at(1080)), 'same');
+  check('a clear saving is faster', verdict(at(1000), at(700)), 'faster');
+  check('a clear cost is slower', verdict(at(300), at(400)), 'slower');
+  check('too few turns gives no verdict', verdict(at(1000, 3), at(500)), 'too few');
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

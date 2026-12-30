@@ -32,8 +32,10 @@ playing) under 800 ms at P50 and under 1.5 s at P95.
       window before speech-end (`turnTaking.ts`) and stops on the first chunk's
       `playing` event (`useAudioPlayback.ts`); logged as `timeline complete
       kind=turn`. Not yet verified in a live call.
-- [ ] Script: run N turns (about 50, spaced 300 ms apart) against a provider
-      and report P50 and P95, not the mean. One script, reused by steps 2-6.
+- [x] Script: `npm run bench` in `backend/` reports P50 and P95 per hop, and
+      `npm run bench:compare` diffs two runs (see README). Checked against a
+      local stand-in for Groq; no real-provider baseline recorded yet. The
+      free-tier limits rule out 50 turns in one go.
 - [x] VAD: count false positives (noise sent as a turn) and false negatives
       (speech dropped) over a clip set in `callSimulation.test.ts`. Baseline
       2026-11-05 (20 clips, 10 synthetic + 10 real): 0 false positive, 0

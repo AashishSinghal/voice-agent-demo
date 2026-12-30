@@ -41,6 +41,12 @@ const STUCK_TIMEOUT_MS = 20_000;
  */
 const SPEAKING_STUCK_TIMEOUT_MS = 45_000;
 
+/** When the caller's clip arrived, and the stages timed before generation. */
+interface Arrival {
+  receivedAt: number;
+  timeline: Timeline;
+}
+
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
@@ -152,7 +158,8 @@ export class Call {
     query: string,
     turnId: number,
     signal: AbortSignal,
-    sttMs: number | null
+    sttMs: number | null,
+    arrival: Arrival
   ): Promise<void> {
     const startedAt = Date.now();
     const chunker = new SentenceChunker();
@@ -160,6 +167,9 @@ export class Call {
     let firstTokenMs: number | null = null;
     let firstAudioMs: number | null = null;
     let chunkIndex = 0;
+    let firstSentenceAt: number | null = null;
+    let serverFirstAudio: number | null = null;
+    const tts: { ms: number; chars: number }[] = [];
     // Text-to-speech bills per character, so this is the meter that matters.
     let spokenCharacters = 0;
 
@@ -169,13 +179,17 @@ export class Call {
     const emitChunk = async (chunk: string) => {
       if (signal.aborted) return;
 
+      const synthesisStartedAt = Date.now();
+      firstSentenceAt ??= synthesisStartedAt;
       const audio = await this.ports.synthesize(chunk, signal);
       if (signal.aborted) return;
+      tts.push({ ms: Date.now() - synthesisStartedAt, chars: chunk.length });
 
       spokenCharacters += chunk.length;
 
       if (firstAudioMs === null) {
         firstAudioMs = Date.now() - startedAt;
+        serverFirstAudio = Date.now() - arrival.receivedAt;
         this.setState('speaking');
       }
 
@@ -317,12 +331,23 @@ export class Call {
           : 0,
     });
 
+    const marked = (label: string) => arrival.timeline.snapshot().find((m) => m.label === label)?.delta ?? null;
     const metrics: TurnMetrics = {
       sttMs,
       firstTokenMs,
       firstAudioMs,
       totalMs: Date.now() - startedAt,
       chunks: chunkIndex,
+      hops: {
+        prepare: marked('audio prepared'),
+        stt: marked('transcribed'),
+        llmFirstToken: firstTokenMs,
+        firstSentence:
+          firstTokenMs !== null && firstSentenceAt !== null ? firstSentenceAt - startedAt - firstTokenMs : null,
+        ttsFirst: tts[0]?.ms ?? null,
+        serverFirstAudio,
+        tts,
+      },
     };
 
     console.log(
@@ -370,7 +395,7 @@ export class Call {
   }
 
   /** Run a caller utterance through generation, as a fresh turn. */
-  private async handleUtterance(text: string, sttMs: number | null, spokenChunks?: number) {
+  private async handleUtterance(text: string, sttMs: number | null, arrival: Arrival, spokenChunks?: number) {
     this.supersedeInFlightTurn(spokenChunks);
 
     this.session.turnId += 1;
@@ -381,7 +406,7 @@ export class Call {
     this.session.conversation.addUserTurn(text);
 
     try {
-      await this.speak(text, turnId, controller.signal, sttMs);
+      await this.speak(text, turnId, controller.signal, sttMs, arrival);
     } catch (error) {
       if (isAbort(error)) return;
       console.error(`❌ Turn failed: ${describeError(error)}`);
@@ -494,6 +519,7 @@ export class Call {
   }
 
   async audioInput(raw: unknown) {
+      const receivedAt = Date.now();
       try {
         // Every field comes from an uncontrolled browser. Invalid payloads are
         // dropped, not answered: there is nothing useful to tell a bad client.
@@ -570,7 +596,7 @@ export class Call {
             total: timeline.total,
           });
 
-          await this.handleUtterance(result.text, result.ms, data.spokenChunks);
+          await this.handleUtterance(result.text, result.ms, { receivedAt, timeline }, data.spokenChunks);
           return;
         }
 
@@ -673,7 +699,7 @@ export class Call {
           this.session.resumeHint = this.session.conversation.lastUnspoken();
         }
 
-        await this.handleUtterance(result!.text, result!.ms);
+        await this.handleUtterance(result!.text, result!.ms, { receivedAt, timeline });
       } catch (error) {
         console.error(`❌ audio:input failed: ${describeError(error)}`);
         this.ports.emit('error', {

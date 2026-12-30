@@ -139,7 +139,11 @@ export const useBotStateStore = create<BotStateStore>((set, get) => ({
 
     const total = Math.round(performance.now() - timelineStart);
     get().markTimeline(label);
-    diag.log('client', 'timeline complete', { kind, totalMs: total });
+    // The browser's own hops, so an exported log shows where the wait went.
+    const hops = Object.fromEntries(
+      get().timeline.filter((m) => m.source === 'client').map((m) => [m.label, m.delta])
+    );
+    diag.log('client', 'timeline complete', { kind, totalMs: total, hops });
 
     set((s) => {
       const bench = s.benchmarks[kind];

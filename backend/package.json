@@ -11,7 +11,9 @@
     "test": "tsx src/smoke.ts",
     "smoke": "tsx src/smoke.ts",
     "fetch-voice": "./scripts/fetch-voice.sh",
-    "import:call": "tsx scripts/import-call.ts"
+    "import:call": "tsx scripts/import-call.ts",
+    "bench": "tsx scripts/bench.ts",
+    "bench:compare": "tsx scripts/bench-compare.ts"
   },
   "dependencies": {
     "axios": "^1.6.0",
@@ -28,6 +30,7 @@
     "@types/fluent-ffmpeg": "^2.1.24",
     "@types/node": "^20.10.0",
     "nodemon": "^3.0.2",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.7.0",
     "typescript": "^5.3.0"
   }
