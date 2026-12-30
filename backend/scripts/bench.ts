@@ -28,7 +28,7 @@ const { values: args } = parseArgs({
     turns: { type: 'string', default: '5' },
     /** Comma-separated: turn, backchannel, interruption. */
     scenarios: { type: 'string', default: 'turn,backchannel,interruption' },
-    /** Between turns. The default stays under the server's 8 turns a minute. */
+    /** Before each clip sent, to stay under the server's 8 turns a minute. */
     gap: { type: 'string', default: '8000' },
     out: { type: 'string' },
   },
@@ -242,7 +242,8 @@ async function main() {
     for (const scenario of scenarios) {
       samples[scenario] = [];
       for (let i = 1; i <= turns; i++) {
-        await sleep(gap);
+        // Talking over a reply costs two turns: the question and the interruption.
+        await sleep(scenario === 'turn' ? gap : gap * 2);
         try {
           const sample = await runOnce(scenario, socket, events, clips);
           samples[scenario].push(sample);
